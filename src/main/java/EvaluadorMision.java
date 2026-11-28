@@ -6,6 +6,20 @@ public class EvaluadorMision {
         // RETO: validar capacidad y pesos, sumar cargas y comprobar el límite.
         // Esta excepción anuncia que la regla todavía no está implementada.
         // Reemplácenla al desarrollar la solución; no es un error de instalación.
-        throw new UnsupportedOperationException("Regla de capacidad pendiente de implementar");
+        if (mision == null) {
+            throw new IllegalArgumentException("La misión no puede ser nula.");
+        }
+        if (mision.capacidadKg() <= 0) {
+            throw new IllegalArgumentException("La capacidad debe ser mayor que cero.");
+        }
+        long sumaCargas = 0L;
+        for (int peso : mision.cargasKg()) {
+            if (peso < 0) {
+                throw new IllegalArgumentException("Los pesos de carga no pueden ser negativos: " + peso);
+            }
+            sumaCargas += peso;
+        }
+
+        return sumaCargas <= mision.capacidadKg();
     }
 }

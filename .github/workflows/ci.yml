@@ -1,0 +1,33 @@
+name: CI - Centro de Control
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Dar permisos de ejecución a Gradle
+        run: chmod +x gradlew
+
+      - name: Compilar y ejecutar pruebas
+        run: ./gradlew clean test
+
+      - name: Publicar reporte de pruebas como artefacto
+        if: always() && hashFiles('build/reports/tests/test/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-pruebas-junit
+          path: build/reports/tests/test/
