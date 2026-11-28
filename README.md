@@ -131,3 +131,42 @@ docker run --rm tuusuario/centro-misiones:1.0 Aurora 1000 400 600
 `docker pull` descarga la imagen identificada por ese nombre y etiqueta. Si es privada, el receptor necesitará permisos e iniciar sesión. Como alternativa, pueden compartir el código y el Dockerfile para que su compañero construya su propia imagen con `docker build`; en ese caso comparte el proyecto y la receta de construcción.
 
 La imagen conserva lo que se incluyó al construirla, pero no garantiza por sí sola que todos los servicios externos estén disponibles. Por ejemplo, consultar la galería de NASA seguirá requiriendo conexión y que la API responda. Anoten el comando y los argumentos usados para que otra persona pueda repetir la comprobación.
+
+---
+
+## Solución implementada y Ficha de Evidencias (Grupo 11)
+
+* **Repositorio / Pull Request:** `https://github.com/NicolleHoyosUV/Grupo11` (Rama: `Grupo11`)
+
+### Pasos de ejecución de la solución
+
+1. **Compilar y correr las pruebas unitarias (JUnit 5):**
+   * Windows: `.\gradlew.bat clean test`
+   * Linux/macOS: `./gradlew clean test`
+2. **Construir y ejecutar con Docker (multi-stage JDK 21 -> JRE 21):**
+   ```bash
+   docker build -t centro-misiones:1.0 .
+   docker run --rm centro-misiones:1.0 Aurora 1000 400 600
+   docker run --rm centro-misiones:1.0 Aurora 1000 400 601
+   docker run --rm centro-misiones:1.0 --galeria
+
+### Ficha de evidencias
+
+| Caso | Entrada | Resultado esperado | Resultado observado | Evidencia / Riesgo cubierto |
+| :--- | :--- | :--- | :--- | :--- |
+| **Capacidad exacta** | `Aurora 1000 400 600` | `APROBADA` (`true`) | `APROBADA` | Evita rechazar cargas válidas en el límite exacto (`<=`). |
+| **Carga inferior al límite** | `Aurora 1000 400 599` | `APROBADA` (`true`) | `APROBADA` | Verifica aceptación cuando sobra capacidad. |
+| **Carga superior al límite** | `Aurora 1000 400 601` | `RECHAZADA: capacidad superada` (`false`) | `RECHAZADA: capacidad superada` | Impide despegue con sobrepeso. |
+| **Peso negativo** | `Aurora 1000 400 -1` | `IllegalArgumentException` | `Datos inválidos: Los pesos de carga no pueden ser negativos: -1` | Evita restar cargas negativas para burlar el límite. |
+| **Capacidad inválida** | `Aurora 0 100` / `-50` | `IllegalArgumentException` | `Datos inválidos: La capacidad debe ser mayor que cero.` | Rechaza naves sin capacidad útil o con valores negativos. |
+| **Lista vacía** | `Aurora 1000` (`[]`) | `APROBADA` (`true`) | `APROBADA` | Acepta misiones sin carga cuando la capacidad es positiva. |
+| **Pesos grandes (overflow)** | `Titan MAX_VALUE [MAX_VALUE, 1]` | `false` | `false` (JUnit en verde) | Suma en `long` evita desbordamiento numérico (`int` overflow). |
+| **GitHub Actions (CI)** | `push` / `pull_request` en `Grupo11` | Flujo en verde + artefacto HTML | Job `build-and-test` exitoso y `reporte-pruebas-junit` generado | Automatización verificada en pestaña Actions. |
+| **Contenedor Docker** | `docker run --rm centro-misiones:1.0 Aurora 1000 400 600` | `APROBADA` | `APROBADA` | Imagen multi-stage JRE 21 funcional. |
+| **Consulta API NASA** | `CentroControl --galeria` | JSON con colección Apollo (HTTP 200) | JSON recibido correctamente desde la API pública | Integración externa separada de la regla de negocio. |
+
+¿Por qué la prueba automatizada usa un servidor local (HttpServer simulado) en lugar de llamar a la API real de la NASA?
+Porque las pruebas unitarias/de integración deben ser rápidas, deterministas y aisladas. Si dependieran de la API real, una caída de internet, lentitud en la red o un cambio en los datos que devuelve la NASA haría fallar el pipeline de GitHub Actions aunque tu código esté bueno. Con un servidor local simulado controlas exactamente qué JSON y qué código HTTP (200, 500, etc.) recibe tu cliente.
+
+¿Qué ocurre si la API no responde?
+Si la API tarda más del tiempo configurado en .timeout(...), HttpClient lanza una HttpTimeoutException (o una IOException / InterruptedException si se cae la red), o si responde con un error HTTP (como 500 o 404), la validación de statusCode() detiene el flujo y lanza una excepción controlada informando el fallo en la consulta, sin afectar la evaluación de capacidad de la misión (ya que la galería es solo informativa).
